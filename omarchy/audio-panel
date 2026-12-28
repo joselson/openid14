@@ -1,0 +1,125 @@
+#!/bin/bash
+# Adds an "iD14 mixer" row to Omarchy's audio panel, the one behind the sound
+# button in the bar, and keeps it there across Omarchy updates.
+#
+#   omarchy/audio-panel install   add the row
+#   omarchy/audio-panel remove    go back to Omarchy's own panel
+#   omarchy/audio-panel update    rebuild from the stock panel if that changed;
+#                                 runs by itself after every `omarchy update`
+#
+# Omarchy's files are never touched. The bar gets a copy of the panel with
+# panel.patch applied, and a copy that doesn't check out is never put in use.
+set -uo pipefail
+
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+id=openid14.audio
+# Tests point these elsewhere.
+stock=${STOCK:-${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/panels/audio}
+plugins=${PLUGINS:-$HOME/.config/omarchy/plugins}
+base=${BASE:-${XDG_DATA_HOME:-$HOME/.local/share}/openid14/bar}
+hook=$HOME/.config/omarchy/hooks/post-update.d/$id
+live=$plugins/$id
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+fail() {
+  echo "openid14: $*" >&2
+  exit 1
+}
+
+fingerprint() { (cd "$stock" && cat ./* "$here/panel.patch" "$here"/files/* "$here"/files/i18n/*) 2>/dev/null | sha256sum; }
+
+# Leaves a checked copy in $work/$id, or the reason why not in $problem.
+build() {
+  local new=$work/$id report
+  problem="Omarchy's audio panel is not at $stock"
+  cp -aL "$stock" "$new" 2>/dev/null || return 1
+  problem="the row does not fit this version of Omarchy's audio panel"
+  patch --silent --no-backup-if-mismatch -d "$new" -p1 <"$here/panel.patch" >/dev/null || return 1
+  cp -a "$here/files/." "$new/" || return 1
+  # The same changes `omarchy plugin clone` makes.
+  jq --arg id "$id" '.id = $id | .name = "Audio with iD14 mixer" | .barWidget.displayName = .name
+    | .omarchy = ((.omarchy // {}) + {clonedFrom: "omarchy.audio"}) | del(.omarchy.clonePaths)' \
+    "$stock/manifest.json" >"$new/manifest.json" || return 1
+  problem="the patched panel is not a valid plugin"
+  omarchy-plugin-validate "$new" >/dev/null || return 1
+  # Loads it for real, away from the running bar.
+  report=$(timeout 60 omarchy-agent-look-plugin "$new" --out "$work/look.png" 2>&1)
+  problem="the patched panel does not load: $report"
+  [[ -s $work/look.png ]] && ! grep -qiE "error|is not defined|not a type|cannot assign|unavailable" <<<"$report"
+}
+
+replace() {
+  rm -rf "$base/previous"
+  mv "$live" "$base/previous" && mv "$work/$id" "$live" && return
+  [[ -d $live ]] || mv "$base/previous" "$live"
+  return 1
+}
+
+update() {
+  # Removed, so there is nothing to keep current.
+  [[ -d $live ]] || return 0
+  local now
+  now=$(fingerprint)
+  [[ $now == "$(cat "$base/built-from" 2>/dev/null)" ]] && return 0
+  if ! build || ! replace; then
+    [[ -n ${QUIET:-} ]] || omarchy-notification-send "Audio panel not updated" \
+      "The iD14 mixer row does not fit Omarchy's new audio panel yet, so the current one stays. Look for a newer openid14." || true
+    fail "kept the current audio panel: $problem"
+  fi
+  echo "$now" >"$base/built-from"
+  echo "openid14: audio panel rebuilt from Omarchy's current one"
+  # Reloading plugins alone can leave the old copy running.
+  [[ -n ${QUIET:-} ]] || omarchy-restart-shell >/dev/null 2>&1
+  return 0
+}
+
+install_row() {
+  local tool other
+  for tool in jq patch omarchy-plugin-validate omarchy-plugin-enable omarchy-agent-look-plugin omarchy-hook-install; do
+    command -v "$tool" >/dev/null || fail "$tool is missing; this needs a current Omarchy"
+  done
+  other=$(omarchy-plugin-list --json | jq -r --arg id "$id" \
+    '[.[] | select(.clonedFrom == "omarchy.audio" and .enabled and .id != $id)][0].id // empty')
+  [[ -z $other ]] || fail "the bar uses another customized audio panel, $other, which this would replace.
+Remove that first (omarchy plugin remove $other), or add the row to it by hand from panel.patch."
+
+  # Kept outside the checkout, so updates work after that is gone.
+  if [[ $here != "$base" ]]; then
+    mkdir -p "$base" && rm -rf "$base/files" &&
+      cp -a "$here/audio-panel" "$here/panel.patch" "$here/files" "$base/" || fail "cannot write $base"
+  fi
+  if [[ -d $live ]]; then
+    rm -f "$base/built-from"
+    update
+  else
+    build || fail "$problem"
+    mkdir -p "$plugins" && mv "$work/$id" "$live" || fail "cannot write $live"
+    fingerprint >"$base/built-from"
+    omarchy-shell shell rescanPlugins >/dev/null
+    for _ in {1..40}; do
+      omarchy-plugin-list --json | jq -e --arg id "$id" 'any(.[]; .id == $id)' >/dev/null && break
+      sleep 0.05
+    done
+    omarchy-plugin-enable "$id" >/dev/null || { rm -rf "$live"; fail "Omarchy would not enable the panel"; }
+  fi
+  mkdir "$work/hook"
+  printf '#!/bin/bash\nexec "%s" update\n' "$base/audio-panel" >"$work/hook/$id"
+  omarchy-hook-install post-update "$work/hook/$id" >/dev/null || fail "cannot install the update hook"
+  echo "Done: click the sound button in the bar, or middle-click it to open the mixer directly."
+}
+
+remove_row() {
+  [[ ! -d $live ]] || omarchy-plugin-remove "$id" --yes || exit 1
+  rm -f "$hook"
+  rm -rf "$base"
+  echo "The bar uses Omarchy's own audio panel again."
+}
+
+case ${1:-} in
+install) install_row ;;
+update) update ;;
+remove) remove_row ;;
+*) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

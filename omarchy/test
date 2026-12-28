@@ -1,0 +1,35 @@
+#!/bin/bash
+# Checks `audio-panel update` against changed copies of the installed Omarchy's
+# audio panel. Needs Omarchy; the bar in use is left alone.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+real=${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/panels/audio
+all=$(mktemp -d)
+trap 'rm -rf "$all"' EXIT
+
+# name, replaced or kept, and what an Omarchy update did to the panel
+check() {
+  local dir=$all/$1 got=replaced
+  mkdir -p "$dir/plugins/openid14.audio" "$dir/base"
+  touch "$dir/plugins/openid14.audio/old"
+  cp -aL "$real" "$dir/stock"
+  (cd "$dir/stock" && eval "$3")
+  QUIET=1 STOCK=$dir/stock PLUGINS=$dir/plugins BASE=$dir/base "$here/audio-panel" update >"$dir/out" 2>&1
+  [[ -e $dir/plugins/openid14.audio/old ]] && got=kept
+  if [[ $got == "$2" ]] && { [[ $got == kept ]] || grep -q openMixer "$dir/plugins/openid14.audio/Panel.qml"; }; then
+    echo "ok: $1"
+  else
+    echo "FAILED: $1 was $got"
+    cat "$dir/out"
+    return 1
+  fi
+}
+
+check unchanged replaced true & jobs=($!)
+check newer replaced "sed -i '1i // new' Panel.qml; sed -i 's/Style.space(380)/Style.space(400)/' Panel.qml" & jobs+=($!)
+check conflicting kept "sed -i 's/sectionVisible/isShown/g; s/visibleSections/shownSections/g' Panel.qml" & jobs+=($!)
+check broken kept "sed -i 's/^  function friendlyDeviceLabel/  property Nonsense nonsense\n&/' Panel.qml" & jobs+=($!)
+check gone kept "rm -r ../stock" & jobs+=($!)
+failed=0
+for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+exit $failed

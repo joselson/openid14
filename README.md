@@ -56,7 +56,7 @@ Settings are kept in `~/.local/state/openid14/state.json`, and presets in `~/.lo
 
 - The USB protocol comes from [MixiD](https://github.com/TheOnlyJoey/MixiD) (MIT License) and its contributors. It also covers other iD interfaces.
 - The notes in [monix](https://github.com/sKuhLight/monix) helped confirm the order of the mixer's channels.
-- The project started from the Omarchy app templates.
+- The project started from the [Omarchy](https://omarchy.org) app templates by David Heinemeier Hansson (MIT License).
 
 Not affiliated with, or endorsed by, Audient. "Audient" and "iD14" are used only to say which hardware this is for.
 

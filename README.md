@@ -38,7 +38,48 @@ Then allow yourself to control the interface, as below, and start **Openid14** f
 
 To remove it, run `xargs rm < build/install_manifest.txt` in the same folder.
 
-### What it can't know
+### Permission
+
+The logged-in user needs access to the interface. Put this in `/etc/udev/rules.d/70-audient-id14.rules`, then plug the interface in again:
+
+```
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2708", ATTR{idProduct}=="0008", TAG+="uaccess"
+```
+
+Only one program can control the interface at a time, so disconnect others, such as MixiD, first.
+
+## Open it from Omarchy's sound button
+
+Optional, and only for Omarchy. In the folder you cloned:
+
+```
+omarchy/audio-panel install
+```
+
+The panel behind the bar's sound button then gets an **iD14 mixer** row while an iD14 is plugged in, and a middle-click on the button opens the mixer directly. `omarchy/audio-panel remove` goes back to Omarchy's own panel; do that before uninstalling openid14.
+
+Omarchy's files aren't changed. The bar uses a copy of its audio panel with [a small patch](omarchy/panel.patch), and a hook rebuilds that copy after each `omarchy update`, so you keep getting Omarchy's improvements. If the patch stops fitting, the working copy stays and a notification says so. If you already use your own customized audio panel, the installer stops rather than replace it.
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| Space | Hear my mic, on or off |
+| M | Mute the headphones |
+| Shift+M | Mute the speakers |
+| D | Dim the sound |
+| Left, Right | Choose a fader |
+| Up, Down | Move it by 1 dB |
+| S | Hear only the chosen channel |
+| B | Boost the chosen mic by 10 dB |
+| P | Presets |
+| A | Show or hide all channels |
+| ? | Show or hide the shortcuts |
+| Q | Quit |
+
+Turn the dial, or drag up or down on its middle. Drag a fader from anywhere on it. Hold Shift for small steps. The mouse wheel moves a level by 1 dB. Double-click a balance slider to center it.
+
+## What it can't know
 
 - **The headphone level can't be read.** After the knob is turned, Openid14 shows "Set by knob" and forgets its own value. If the knob is turned while Openid14 is closed and the interface is then unplugged, Openid14 can't tell, and restores the last level it knew.
 - **Mixer levels can't be read either.** They show "Not set" until moved, and changes made by another program don't appear here.
@@ -46,7 +87,7 @@ To remove it, run `xargs rm < build/install_manifest.txt` in the same folder.
 
 ## Development
 
-`bin/test` builds everything and runs the tests, which need no interface.
+`bin/test` builds everything and runs the tests, which need no interface. `omarchy/test` checks the audio panel's patch against the installed Omarchy; it was made on Omarchy 4.6.3.
 
 Some reads, such as of the output routing, hang the iD14's firmware until it is power-cycled. Reads are therefore limited to a short list in `src/id14.cpp`; please don't add to it without a good reason to think the read is safe.
 

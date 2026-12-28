@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Openid14
+Comment=Mixer for the Audient iD14 MKII
+Comment[pt]=Misturador para a Audient iD14 MKII
+Exec=openid14
+Icon=openid14
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+StartupWMClass=openid14

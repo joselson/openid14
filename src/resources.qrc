@@ -1,0 +1,16 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="ChannelRow.qml">ChannelRow.qml</file>
+        <file alias="FlatKey.qml">FlatKey.qml</file>
+        <file alias="LevelDial.qml">LevelDial.qml</file>
+        <file alias="LevelSlider.qml">LevelSlider.qml</file>
+        <file alias="LineIcon.qml">LineIcon.qml</file>
+        <file alias="OutputPanel.qml">OutputPanel.qml</file>
+        <file alias="PresetsPopup.qml">PresetsPopup.qml</file>
+        <file alias="PanSlider.qml">PanSlider.qml</file>
+        <file alias="openid14.svg">../share/openid14.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/pt.json">i18n/pt.json</file>
+    </qresource>
+</RCC>
